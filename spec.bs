@@ -1,0 +1,1070 @@
+<pre class="metadata">
+Title: Native-app Payment Handler
+Shortname: native-app-payment-handler
+Repository: stephenmcgruer/native-app-payment-handler
+Status: DREAM
+Editor: Stephen McGruer, w3cid 96463, Google https://www.google.com/, smcgruer@chromium.org
+Abstract: This specification defines capabilities that enable native applications to handle requests for payment originating from the web.
+Markup Shorthands: markdown yes
+</pre>
+
+<pre class="anchors">
+spec: appmanifest; urlPrefix: https://w3c.github.io/manifest/;
+    type: dfn
+        text: steps for processing a web app manifest; url: #dfn-processing-a-manifest
+
+spec: manifest-incubations; urlPrefix: https://wicg.github.io/manifest-incubations/
+    type: dfn
+        text:external application resource; url:dfn-external-application-resource
+        text:fingerprints; url:dfn-fingerprints
+        text:id; url:dfn-id
+        text:platform; url:dfn-platform
+        text:related applications; url:related_applications-member
+
+spec: payment-request; urlPrefix: https://w3c.github.io/payment-request/
+    type: attribute; for: PaymentRequest
+        text: [[response]]; url: dfn-response
+    type: dfn
+        text:can make payment algorithm; url:dfn-can-make-payment-algorithm
+        text:steps to check if a payment can be made; url:dfn-steps-to-check-if-a-payment-can-be-made
+        text:steps to respond to a payment request; url:dfn-steps-to-respond-to-a-payment-request
+        text:shipping option changed algorithm; url:dfn-shipping-option-changed-algorithm
+        text:shipping address changed algorithm; url:dfn-shipping-address-changed-algorithm
+        text:update a PaymentRequest's details algorithm; url:dfn-update-a-paymentrequest-s-details-algorithm
+    type: dictionary
+        text:AddressErrors; url:dom-addresserrors
+</pre>
+
+<!-- Manual fix for 'origin' due to HTML spec ambiguity -->
+<pre class="anchors">
+spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/browsers.html#
+    type: dfn
+        text: origin; url: concept-origin
+</pre>
+
+<pre class="link-defaults">
+spec:infra; type:dfn; for:/; text:set
+spec:infra; type:dfn; for:/; text:list
+spec:url; type:dfn; for:/; text:url
+</pre>
+
+<pre class="biblio">
+{
+    "android-payment-app-provider": {
+        "title": "Android Payment App Provider",
+        "href": "https://stephenmcgruer.github.io/native-app-payment-handler/android-apps.html"
+    }
+}
+</pre>
+
+<style>
+/* The heading colors reference https://www.w3.org/StyleSheets/TR/2021/base.css */
+:root {
+  --note-heading-text: var(--bg);
+  --note-heading-bg: var(--note-text);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --note-heading-text: var(--bg);
+    --note-heading-bg: var(--note-text);
+  }
+}
+
+/* The .domintro style is reused from https://resources.whatwg.org/standard.css
+   and https://resources.whatwg.org/spec.css */
+.domintro {
+  margin: 1.5em 0;
+  padding: 0.5em 1em;
+}
+li > .domintro {
+  margin: 1em 0;
+}
+.domintro > :first-child, .domintro > .self-link:first-child + * {
+  margin-top: 0;
+}
+.domintro > :last-child {
+  margin-bottom: 0;
+}
+
+/* These ones have decorations */
+.domintro {
+  position: relative;
+
+  /* top gets extra 0.5em (both above and below) for the decoration;
+     then we add the padding to the bottom as well for symmetry */
+  margin-top: 2em;
+  padding-top: 1em;
+  padding-bottom: 1em;
+}
+li > .domintro {
+  margin-top: 1.5em;
+}
+.domintro::before {
+  padding: 0.15em 0.25em;
+  position: absolute;
+  top: -0.8em;
+  left: -0.8em;
+}
+
+.domintro {
+  color: var(--note-text);
+  background: var(--note-bg);
+}
+.domintro::before {
+  color:  var(--note-heading-text);
+  background: var(--note-heading-bg);
+}
+.domintro dt, .domintro dt * {
+  color: var(--text);
+}
+.domintro dd p {
+  margin: 0.5em 0;
+}
+.domintro dd p:first-child {
+  margin-top: 0;
+}
+.domintro dd p:last-child {
+  margin-bottom: 0;
+}
+.domintro dd p + p.note, .domintro dd p + p.warning {
+  /* Fix the gap above */
+  margin-top: 1.3em;
+  /* 1.3em = 0.5em + 0.8em */
+  /* 0.5em = margin-bottom of .domintro dd p */
+  /* 0.8em = top of .note::before */
+}
+.domintro dd span.note {
+  /* Differentiate inline notes from the background */
+  border: thin solid;
+  border-left: none;
+  padding-top: 0.15em; /* 0.15em = padding-top of .note::before */
+  padding-bottom: 0.15em;
+}
+
+dl.domintro::before { content: 'For web developers (non-normative)'; }
+</style>
+
+<div class="non-normative">
+
+# Introduction # {#sctn-intro}
+
+*This section is non-normative.*
+
+This specification defines functionality allowing a native application to
+handle payment requests that originate on the web on behalf of users. Such
+applications are referred to as [=native-app payment handlers=].
+
+## Architecture overview ## {#sctn-arch-overview}
+
+Websites initiate payment requests using the {{PaymentRequest}} API defined in
+[[payment-request]]. When the user agent processes a request, it mediates
+between the merchant website and available payment handlers.
+
+While [[web-based-payment-handler]] defines how web-based applications (such as
+Service Workers) can act as payment handlers, this specification defines the
+[=native payment app provider model=] - an abstract interface allowing the user
+agent to discover, verify, invoke, and exchange dynamic updates with native
+applications. An abstract model is used to avoid specifying details of specific
+operating systems or other integrations; concrete providers may then support
+the abstract operations defined for the [=native payment app provider model=].
+
+For examples of concrete providers implementing the provider model, see
+[[#sctn-examples]].
+
+## Payment app trust model ## {#sctn-trust-model}
+
+To protect users against spoofing and fraudulent payment apps, the user agent
+verifies that an installed native app is authorized to handle a requested
+[=URL-based payment method identifier=] using payment method manifests
+([[payment-method-manifest]]) and web application manifests ([[appmanifest]]).
+
+Every verification performs a **two-step trust verification**:
+
+1. **Payment method authorization**: Verifies that the requested payment method
+     permits the app's authoritative origin (either because both share the same origin,
+     or via the [=supported origins=] declared in the requested method's
+     [=payment method manifest=]).
+
+1. **Native app authenticity**: Verifies that the installed native app is
+     authentically owned by that authoritative origin (and not an imposter application
+     falsely claiming the origin), by validating the app's package and signing
+     certificate fingerprints against the web app manifest declared by the app's
+     [=authoritative payment method identifier=].
+
+The following examples illustrate this two-step verification across common scenarios:
+
+<div class="example" id="example-direct-match">
+*Direct payment method match*
+
+Suppose a merchant initiates a payment request for `https://alicepay.example/pay`.
+AlicePay's installed native app has `https://alicepay.example/pay` as its
+[=authoritative payment method identifier=].
+
+To verify AlicePay:
+
+*Payment method authorization*: Succeeded because `https://alicepay.example/pay`
+and the app's authoritative payment method identifier share the same
+`https://alicepay.example` origin.
+
+*Native app authenticity*: The user agent fetches the [=payment method
+manifest=] at `https://alicepay.example/pay`, which declares a [=default
+application|default application manifest=] at `https://alicepay.example/app.json`.
+The user agent verifies that the installed application matches the package
+identifier and cryptographic signing certificate fingerprints declared in that
+manifest.
+</div>
+
+<div class="example" id="example-same-origin-alt">
+*Alternative same-origin payment method*
+
+Suppose AlicePay's native application has `https://alicepay.example/pay` as its
+[=authoritative payment method identifier=], but also claims support for an
+alternative payment method URL on the same origin, `https://alicepay.example/express`.
+
+When a merchant initiates a payment request for `https://alicepay.example/express`:
+
+*Payment method authorization*: Succeeded because `https://alicepay.example/express`
+and the app's [=authoritative payment method identifier=] share the same
+`https://alicepay.example` origin.
+
+*Native app authenticity*: To verify that the installed app is the authentic
+AlicePay application, the user agent fetches the [=payment method manifest=] for
+the app's [=authoritative payment method identifier=] (`https://alicepay.example/pay`)
+and validates the app's package and certificate fingerprints against AlicePay's
+declared [=default applications | default application manifest=].
+</div>
+
+<div class="example" id="example-third-party-wallet">
+*Third-party wallet application*
+
+Suppose a merchant initiates a payment request for `https://alicepay.example/pay`.
+A user has a native wallet application, "BobPay", installed on their device.
+BobPay's [=authoritative payment method identifier=] is `https://bobpay.example/pay`,
+and its [=claimed payment method identifiers=] also include `https://alicepay.example/pay`.
+
+To verify BobPay:
+
+*Payment method authorization*: The user agent fetches the [=payment method
+manifest=] for `https://alicepay.example/pay` and verifies that its [=supported
+origins=] include `https://bobpay.example`.
+
+*Native app authenticity*: To ensure an imposter application is not falsely
+claiming the `https://bobpay.example` origin, the user agent fetches the
+[=payment method manifest=] for BobPay's [=authoritative payment method
+identifier=] (`https://bobpay.example/pay`) and validates the installed
+application's package and certificate fingerprints against BobPay's declared
+[=default applications | default application manifest=].
+</div>
+
+</div>
+
+# Native-app payment handlers # {#sctn-native-app-payment-handler}
+
+A <dfn>native-app payment handler</dfn> is a [=payment handler=], as defined in
+[[payment-request]], that is backed by some underlying [=native payment app=]
+that can be accessed via a [=native payment app provider=]. <dfn>Native payment
+apps</dfn> are deliberately loosely defined, simply as some form of application
+that is not a web-based application as defined in
+[[web-based-payment-handler]]. This allows for user agent flexibility to
+provide access to, for example, applications that use web technologies but
+which are external to the user agent.
+
+## Verifying native-app payment handler claims ## {#sctn-verifying-app-claims}
+
+[=Native payment apps=] have both an [=authoritative payment method identifier=]
+(defining the root of authority for their cryptographic identity) and a [=set=]
+of [=claimed payment method identifiers=], which the app claims it is capable of
+handling. Verification of these claims relies upon the payment and application
+manifests specified in [[payment-method-manifest]] and [[appmanifest]].
+
+NOTE: See [[#sctn-trust-model]] for an overview of the first-party and
+third-party verification trust models.
+
+ISSUE(2): Should we allow for alternate methods to verify the claims, to
+support cases like payment apps built into the browser?
+
+Given a [=payment method identifier=], |identifier|, and a [=native payment
+app=], |app|, the following steps determine if |app| <dfn export>is allowed to handle
+the payment method identifier</dfn> |identifier|:
+
+1. If |identifier| is not a [=URL-based payment method identifier=], return
+     `false`.
+
+1. Let |claimedIdentifiers| be the [=claimed payment method identifiers=] for
+     |app|.
+
+1. If |claimedIdentifiers| does not contain |identifier|, return `false`.
+
+1. Let |authoritativeIdentifier| be the [=authoritative payment method
+     identifier=] for |app|.
+
+1. Let |origin| be |authoritativeIdentifier|'s [=origin=].
+
+1. If |origin| is not [=is allowed for a payment method
+     identifier|allowed for=] |identifier|, return `false`.
+
+1. Let |authoritativePaymentMethodManifest| be the [=ingest payment method
+     manifests|ingested=] and [=parsed payment method manifest|parsed=]
+     [=payment method manifest=] for |authoritativeIdentifier|. If
+     ingestion or parsing fails, return `false`.
+
+1. For each [=URL=] |webAppManifestURL| in
+     |authoritativePaymentMethodManifest|'s [=default applications=]:
+
+    1. Let |webAppManifestString| be the result of [=fetch the web app
+         manifest for a default payment app|fetching the web app manifest=]
+         at |webAppManifestURL|. If the fetch fails, continue to the next
+         iteration of this loop.
+
+    1. Let |webAppManifest| be the result of running the [=steps for
+         processing a web app manifest=] given |webAppManifestString| and
+         manifest URL |webAppManifestURL|. If processing fails, continue to the
+         next iteration of this loop.
+
+    ISSUE(8): The payment method manifest spec should cache and attach the
+              relevant web-app manifests to the payment method manifest, so
+              we don't have to do this.
+
+    1. If |app| [=is a related application=] for |webAppManifest|, return
+         `true`.
+
+1. Return `false`.
+
+### Determining if an origin is allowed for a payment method identifier ### {#sctn-match-origins}
+
+ISSUE(3): This algorithm should probably exist in [[payment-method-manifest]]
+          rather than here.
+
+To determine if an [=origin=], |origin|, <dfn export>is allowed for a payment
+method identifier</dfn> |identifier|, run the following steps:
+
+1. Let |paymentMethodManifest| be the [=ingest payment method
+     manifests|ingested=] and [=parsed payment method manifest|parsed=]
+     [=payment method manifest=] for |identifier|. If ingesting or parsing
+     fails, return `false`.
+
+1. If |origin| is equal to |identifier|'s [=origin=], return `true`.
+
+1. If |paymentMethodManifest|'s [=supported origins=] contains |origin|,
+     return `true`.
+
+1. Return `false`.
+
+NOTE: A [=URL-based payment method identifier=] retains its string identity and
+[=origin=] as originally specified by the website or payment app, regardless of
+any same-site HTTP redirects encountered during discovery or retrieval of its
+[=payment method manifest=]. Manifest discovery redirects locate the manifest
+resource, but do not mutate the payment method identifier.
+
+
+## Integration with [[payment-request]] ## {#sctn-integration-with-payment-request}
+
+As with all [=payment handlers=], websites utilize a {{PaymentRequest}} object
+to interact with [=native-app payment handlers=]. This section describes the
+steps the user agent MUST take when mediating between a {{PaymentRequest}}
+object and one or more [=native payment apps=] from a single [=native payment
+app provider=].
+
+### Can make payment algorithm ### {#sctn-can-make-payment-algorithm}
+
+When performing step 8.2. of the [=can make payment algorithm=] from
+[[payment-request]] for a [=payment method identifier=] |identifier|, which
+determines if the user agent has a [=payment handler=] that supports handling
+payment requests for |identifier|, the user agent MUST perform the following
+steps:
+
+1. For each available [=native payment app provider=] |provider|:
+
+    1. [=Get the list of native payment apps=] known to |provider|. Let the
+         result be |paymentApps|.
+
+    1. For each |paymentApp| in |paymentApps|:
+
+         1. If |paymentApp| [=is allowed to handle the payment method
+              identifier=] |identifier|, resolve `hasHandlerPromise` with `true`
+              and terminate any remaining steps.
+
+### The show() method ### {#sctn-show-method}
+
+When performing step 17.5. of the {{PaymentRequest/show|PaymentRequest.show()}}
+method for a {{PaymentRequest}}, which constructs the list of registered
+payment handlers for a [=payment method identifier=] |identifier|, the user
+agent MUST perform the following steps:
+
+1. For each available [=native payment app provider=] |provider|:
+
+    1. [=Get the list of native payment apps=] known to |provider|. Let the
+         result be |paymentApps|.
+
+    1. For each |paymentApp| in |paymentApps|:
+
+         1. If |paymentApp| [=is allowed to handle the payment method
+              identifier=] |identifier|, create a [=native-app payment handler=]
+              for |paymentApp| and append it to the list of registered payment
+              handlers.
+
+When a [=native-app payment handler=] is selected by the user (steps 19-24 of
+the show() algorithm), the user agent MUST [=invoke the native payment app=]
+corresponding to the selected [=native-app payment handler=], passing the
+transaction details and any requested {{PaymentOptions}}.
+
+ISSUE(1): The [[payment-request]] spec is quite vague about what data is or
+should be passed to an invoked payment handler. We should be more specific.
+
+NOTE: The invoked payment app will ultimately communicate a result back to the
+user agent, either by [=indicating success=], [=indicating user cancellation=],
+or [=indicating internal error=].
+
+### Steps to check if a payment can be made ### {#sctn-steps-to-check-if-a-payment-can-be-made}
+
+The [=steps to check if a payment can be made=] for a [=native-app payment
+handler=] and JSON-serialized {{PaymentMethodData/data|PaymentMethodData.data}}
+object are:
+
+1. Return `true`.
+
+NOTE: No steps are necessary here. We have already verified the payment
+handler's claims in [[#sctn-show-method]] and made sure that they match the
+identifier. No additional filtering is needed based on the serialized
+{{PaymentMethodData/data}}.
+
+### Steps to respond to a payment request ### {#sctn-steps-to-respond-to-a-payment-request}
+
+The [=steps to respond to a payment request=] for a {{PaymentRequest}},
+|request|, and a [=native-app payment handler=], |handler|, are:
+
+1. Let |app| be the underlying [=native payment app=] for |handler|.
+
+1. Let |result| be the result of [=retrieving the converted result details=]
+     for |app|. If |result| is failure, return failure.
+
+1. If |result|.{{NativePaymentHandlerResponse/methodName}} is not one of the
+     [=payment method identifiers=] supported by |request|, or if |app| is not
+     [=is allowed to handle the payment method identifier|allowed to handle the
+     payment method identifier=]
+     |result|.{{NativePaymentHandlerResponse/methodName}}, return failure.
+
+1. Set |request|.{{PaymentRequest/[[response]]}}.{{PaymentResponse/methodName}}
+     to |result|.{{NativePaymentHandlerResponse/methodName}}.
+
+1. If the user agent [=delegates shipping address collection=] to |app|:
+
+    1. Let |address| be the result of running the [=create a ContactAddress from
+         user-provided input=] algorithm, treating
+         |result|.{{NativePaymentHandlerResponse/shippingAddress}} as the
+         user-provided input.
+
+    1. Set |request|.{{PaymentRequest/[[response]]}}.{{PaymentResponse/shippingAddress}}
+         to |address|.
+
+    1. Set |request|.{{PaymentRequest/[[response]]}}.{{PaymentResponse/shippingOption}}
+         to |result|.{{NativePaymentHandlerResponse/shippingOption}}.
+
+1. If the user agent [=delegates payer name collection=] to |app|:
+
+    1. Set |request|.{{PaymentRequest/[[response]]}}.{{PaymentResponse/payerName}}
+         to |result|.{{NativePaymentHandlerResponse/payerName}}.
+
+1. If the user agent [=delegates payer email collection=] to |app|:
+
+    1. Set |request|.{{PaymentRequest/[[response]]}}.{{PaymentResponse/payerEmail}}
+         to |result|.{{NativePaymentHandlerResponse/payerEmail}}.
+
+1. If the user agent [=delegates payer phone collection=] to |app|:
+
+    1. Set |request|.{{PaymentRequest/[[response]]}}.{{PaymentResponse/payerPhone}}
+         to |result|.{{NativePaymentHandlerResponse/payerPhone}}.
+
+1. Return |result|.{{NativePaymentHandlerResponse/details}}.
+
+ISSUE(5): [[payment-request]] needs to be updated to allow payment handlers to
+populate the full {{PaymentResponse}} (e.g., delegated shipping and payer
+data), rather than only the {{PaymentResponse/details}}.
+
+### Payment method changed algorithm ### {#sctn-payment-method-changed-algorithm}
+
+When a [=native payment app=], |app|, [=informs the user agent that the user
+has changed their payment method=] with a [=payment method identifier=]
+|methodName| and method-specific details, |methodDetails| (an [=object=] or
+`null`), the user agent MUST run the following steps:
+
+1. Let |request| be the active {{PaymentRequest}} for |app|.
+
+1. If |methodName| is not one of the [=payment method identifiers=] supported by
+     |request|, or if |app| is not [=is allowed to handle the payment method
+     identifier|allowed to handle the payment method identifier=] |methodName|:
+
+    1. [=Notify payment details not updated=] in |app|.
+
+    1. Terminate these steps.
+
+1. Run the [=payment method changed algorithm=] from [[payment-request]] on
+     |request| with |methodName| and |methodDetails|. Let |event| be the
+     dispatched {{PaymentMethodChangeEvent}}.
+
+1. [=Propagate payment detail updates=] for |event| and |app|.
+
+NOTE: An invoked native payment app can support multiple payment methods (such
+as its default payment method identifier and third-party payment method
+identifiers authorized by manifests). The native payment app explicitly supplies
+|methodName| so the user agent knows which payment method the user switched to.
+
+### Shipping option changed algorithm ### {#sctn-shipping-option-changed-algorithm}
+
+When a [=native payment app=], |app|, [=informs the user agent that the user
+has changed their shipping option=] to a {{DOMString}}, |shippingOption|, the
+user agent MUST run the following steps:
+
+1. Let |request| be the active {{PaymentRequest}} for |app|.
+
+1. Run the [=shipping option changed algorithm=] from [[payment-request]] on
+     |request|, with |shippingOption| as the user-provided input. Let |event| be
+     the dispatched {{PaymentRequestUpdateEvent}}.
+
+1. [=Propagate payment detail updates=] for |event| and |app|.
+
+### Shipping address changed algorithm ### {#sctn-shipping-address-changed-algorithm}
+
+When a [=native payment app=], |app|, [=informs the user agent that the user
+has changed their shipping address=] to a {{ContactAddress}},
+|shippingAddress|, the user agent MUST run the following steps:
+
+1. Let |request| be the active {{PaymentRequest}} for |app|.
+
+1. Run the [=shipping address changed algorithm=] from [[payment-request]] on
+     |request| with |shippingAddress|. Let |event| be the dispatched
+     {{PaymentRequestUpdateEvent}}.
+
+     ISSUE(6): Currently the shipping address changed algorithm in
+     [[payment-request]] does not actually allow for an input parameter,
+     instead using non-specific user-provided input. This should be updated to
+     explicitly take a parameter (which may require changing [[contact-picker]]
+     as well).
+
+1. [=Propagate payment detail updates=] for |event| and |app|.
+
+### Propagating payment detail updates ### {#sctn-propagate-payment-details-update}
+
+When a {{PaymentRequestUpdateEvent}} or {{PaymentMethodChangeEvent}} event,
+|event|, is dispatched on a {{PaymentRequest}} |request| for an invoked
+[=native payment app=] |app|, the user agent MUST run the following steps to
+<dfn>propagate payment detail updates</dfn> to |app|:
+
+1. If {{PaymentRequestUpdateEvent/updateWith()|updateWith(detailsPromise)}} was
+     invoked on |event|:
+
+    1. In parallel, wait for |detailsPromise| to settle.
+
+    1. If |detailsPromise| resolves with a {{PaymentDetailsUpdate}} |details|:
+
+        1. Let |update| be the result of running [=convert a
+              PaymentDetailsUpdate to a PaymentRequestDetailsUpdate=] with
+              |details| and |app|.
+
+              NOTE: We convert from a {{PaymentDetailsUpdate}} to a
+                    {{PaymentRequestDetailsUpdate}} to remove information that
+                    the payment app does not need to know, such as the
+                    {{PaymentDetailsBase/displayItems}}.
+
+        1. [=Update payment details=] in |app| with |update|.
+
+    1. Else (if |detailsPromise| rejects):
+
+        1. [=Notify payment details not updated=] in |app|.
+
+1. Otherwise:
+
+    1. [=Notify payment details not updated=] in |app|.
+
+ISSUE(7): [[payment-request]] assumes the user agent renders the payment UI
+itself, and needs to provide extension hooks for payment handlers to receive
+the resolved {{PaymentDetailsUpdate}} from
+{{PaymentRequestUpdateEvent/updateWith()}}.
+
+## Delegating user information collection ## {#sctn-delegation}
+
+When a website creates a {{PaymentRequest}} with {{PaymentOptions}} that
+request data about the user, the user agent can either collect this information
+itself or it can delegate the collection of this information to the selected
+[=native-app payment handler=].
+
+<pre class="idl">
+enum PaymentDelegation {
+  "shippingAddress",
+  "payerName",
+  "payerPhone",
+  "payerEmail"
+};
+</pre>
+
+Given a {{PaymentRequest}}, |request|, and a [=native payment app=], |app|:
+
+1. The user agent <dfn>delegates shipping address collection</dfn> to |app| if
+     |request|.{{PaymentRequest/[[options]]}}.{{PaymentOptions/requestShipping}} is
+     `true` and |app|'s [=supported delegations=] contains
+     {{PaymentDelegation/"shippingAddress"}}.
+
+1. The user agent <dfn>delegates payer name collection</dfn> to |app| if
+     |request|.{{PaymentRequest/[[options]]}}.{{PaymentOptions/requestPayerName}} is
+     `true` and |app|'s [=supported delegations=] contains
+     {{PaymentDelegation/"payerName"}}.
+
+1. The user agent <dfn>delegates payer email collection</dfn> to |app| if
+     |request|.{{PaymentRequest/[[options]]}}.{{PaymentOptions/requestPayerEmail}} is
+     `true` and |app|'s [=supported delegations=] contains
+     {{PaymentDelegation/"payerEmail"}}.
+
+1. The user agent <dfn>delegates payer phone collection</dfn> to |app| if
+     |request|.{{PaymentRequest/[[options]]}}.{{PaymentOptions/requestPayerPhone}} is
+     `true` and |app|'s [=supported delegations=] contains
+     {{PaymentDelegation/"payerPhone"}}.
+
+ISSUE(8): Delegation should really be a concept defined in [[payment-request]]
+and then implemented by this specification, not both defined and implemented
+here. This would then allow [[web-based-payment-handler]] to also rely on the
+central [[payment-request]] definition.
+
+## The NativePaymentHandlerResponse dictionary ## {#sctn-nativepaymenthandlerresponse}
+
+A [=native payment app=] provides its transaction response to the user agent using
+the {{NativePaymentHandlerResponse}} dictionary.
+
+<pre class="idl">
+dictionary NativePaymentHandlerResponse {
+  DOMString methodName;
+  object details;
+  DOMString? payerName = null;
+  DOMString? payerEmail = null;
+  DOMString? payerPhone = null;
+  ContactAddress? shippingAddress = null;
+  DOMString? shippingOption = null;
+};
+</pre>
+
+<dl class="domintro">
+
+: {{NativePaymentHandlerResponse/methodName}}
+:: The [=payment method identifier=] for the payment method used to complete the
+     transaction.
+
+: {{NativePaymentHandlerResponse/details}}
+:: An object containing payment method specific information supplied by the
+     native payment app to complete the transaction.
+
+: {{NativePaymentHandlerResponse/payerName}}
+:: The payer's name, if payer name collection was delegated to the native
+     payment app.
+
+: {{NativePaymentHandlerResponse/payerEmail}}
+:: The payer's email address, if payer email collection was delegated to the
+     native payment app.
+
+: {{NativePaymentHandlerResponse/payerPhone}}
+:: The payer's phone number, if payer phone collection was delegated to the
+     native payment app.
+
+: {{NativePaymentHandlerResponse/shippingAddress}}
+:: The shipping address selected by the user, if shipping address collection was
+     delegated to the native payment app.
+
+: {{NativePaymentHandlerResponse/shippingOption}}
+:: The {{PaymentShippingOption/id}} of the shipping option selected by the user,
+     if shipping address collection was delegated to the native payment app.
+
+</dl>
+
+## The PaymentRequestDetailsUpdate dictionary ## {#sctn-paymentrequestdetailsupdate}
+
+When a [=native payment app=] communicates an update to the transaction (such
+as a change of payment method, shipping option, or shipping address), the user
+agent provides the website's updated transaction details back to the native
+payment app using a {{PaymentRequestDetailsUpdate}} dictionary as defined in
+[[web-based-payment-handler]].
+
+### Converting a PaymentDetailsUpdate to a PaymentRequestDetailsUpdate ### {#sctn-convert-payment-details-update}
+
+Given a {{PaymentDetailsUpdate}}, |details|, and a [=native payment app=],
+|app|, the following steps <dfn>convert a PaymentDetailsUpdate to a
+PaymentRequestDetailsUpdate</dfn>:
+
+1. Let |update| be a new {{PaymentRequestDetailsUpdate}} dictionary.
+
+1. If |details|["{{PaymentDetailsUpdate/error}}"] [=map/exists=], set
+     |update|.{{PaymentRequestDetailsUpdate/error}} to
+     |details|["{{PaymentDetailsUpdate/error}}"].
+
+1. If |details|["{{PaymentDetailsUpdate/total}}"] [=map/exists=], set
+     |update|.{{PaymentRequestDetailsUpdate/total}} to
+     |details|["{{PaymentDetailsUpdate/total}}"].{{PaymentItem/amount}}.
+
+     NOTE: This step strips out the {{PaymentItem/label}} from the information
+           shared to the app, as it does not need to know that.
+
+1. If the user agent [=delegates shipping address collection=] to |app|:
+
+    1. If |details|["{{PaymentDetailsUpdate/shippingAddressErrors}}"]
+         [=map/exists=], set
+         |update|.{{PaymentRequestDetailsUpdate/shippingAddressErrors}} to
+         |details|["{{PaymentDetailsUpdate/shippingAddressErrors}}"].
+
+    1. If |details|["{{PaymentDetailsBase/shippingOptions}}"]
+         [=map/exists=], set
+         |update|.{{PaymentRequestDetailsUpdate/shippingOptions}} to
+         |details|["{{PaymentDetailsBase/shippingOptions}}"].
+
+1. If |details|["{{PaymentDetailsUpdate/paymentMethodErrors}}"] [=map/exists=],
+     set |update|.{{PaymentRequestDetailsUpdate/paymentMethodErrors}} to
+     |details|["{{PaymentDetailsUpdate/paymentMethodErrors}}"].
+
+1. If |details|["{{PaymentDetailsBase/modifiers}}"] [=map/exists=]:
+
+    1. Let |matchingModifiers| be a new empty [=list=].
+
+    1. For each |modifier| in |details|["{{PaymentDetailsBase/modifiers}}"]:
+
+        1. If |app| [=is allowed to handle the payment method identifier=]
+             |modifier|.{{PaymentDetailsModifier/supportedMethods}}, append
+             |modifier| to |matchingModifiers|.
+
+    1. Set |update|.{{PaymentRequestDetailsUpdate/modifiers}} to
+         |matchingModifiers|.
+
+1. Return |update|.
+
+# Native payment app provider model # {#sctn-native-payment-app-model}
+
+The [=native-app payment handler=] API relies on an abstract functional model
+through which the user agent can interact with [=native payment apps=]. This
+section describes that model.
+
+The <dfn>native payment app provider model</dfn> is an abstract functional
+model which describes the behavior of some <dfn>native payment app
+provider</dfn> (e.g., the operating system) that facilitates access to
+underlying [=native payment apps=].
+
+Providers MAY implement and expose this abstract model in any way desired, as
+long as the normative requirements of the model are met. See
+[[#sctn-examples]].
+
+## Returning a list of [=native payment apps=] ## {#sctn-returning-list}
+
+A [=native payment app provider=] MUST provide a method the user agent can call
+to <dfn>get the list of native payment apps</dfn> known to the provider. This
+method returns a list of [=native payment apps=].
+
+## Authoritative payment method identifier ## {#sctn-authoritative-method-url}
+
+Given a [=native payment app=], |app|, a [=native payment app provider=] MUST
+provide a method the user agent can call to get the <dfn>authoritative payment
+method identifier</dfn> for |app|. This method returns a [=URL-based payment
+method identifier=] whose [=payment method manifest=] serves as the root of
+authority for |app|'s identity (that is, a [=payment method manifest=] whose
+[=default applications=] include at least one web app manifest that has |app| as
+a [=related application=]).
+
+The user agent MUST verify that the claim is valid (see
+[[#sctn-verifying-app-claims]]).
+
+## Claiming payment method identifiers ## {#sctn-claimed-payment-methods}
+
+Given a [=native payment app=], |app|, a [=native payment app provider=] MUST
+provide a method the user agent can call to get the <dfn>claimed payment method
+identifiers</dfn> for |app|. This method returns a [=set=] of [=URL-based
+payment method identifiers=] that |app| claims it is capable of handling. This
+[=set=] MUST include |app|'s [=authoritative payment method identifier=].
+
+The user agent MUST verify that the claim is valid for each identifier (see
+[[#sctn-verifying-app-claims]]).
+
+## Supporting delegations ## {#sctn-supported-delegations}
+
+Given a [=native payment app=], |app|, a [=native payment app provider=] MUST
+provide a method the user agent can call to get the <dfn>supported
+delegations</dfn> for |app|. This method returns a [=set=] of
+{{PaymentDelegation}} values that |app| supports.
+
+## Checking if a [=native payment app=] is a related application for a web app manifest ## {#sctn-related-application}
+
+A [=native payment app provider=] MUST provide a method the user agent can call
+to determine if a [=native payment app=] <dfn>is a related application</dfn>
+for a [=application manifest|web app manifest=]. The [=native payment app
+provider=] MAY utilize the information contained in the [=related
+applications=] member of the manifest, such as the [=id=], [=platform=], or
+[=fingerprints=] of each specified [=external application resource=].
+
+## Determining if a [=native payment app=] can handle a {{PaymentRequest}} ## {#sctn-hasenrolled-instrument}
+
+A [=native payment app provider=] MUST provide a method the user agent can call
+to determine if a [=native payment app=] is <dfn export>able to handle a
+payment request</dfn> for a given {{PaymentRequest}} |request|. In order to
+support this functionality, the user agent MAY pass information about |request|
+to the [=native payment app=], subject to the following requirements:
+
+1. If the user agent is operating in a private browsing mode, the user agent
+     MUST NOT pass information to or query the [=native payment app=]. The user
+     agent MAY decide that an app is [=able to handle a payment request=] based
+     on whether the app is installed and verified.
+
+See [[#sctn-tracking-risks]] for considerations here.
+
+NOTE: This functionality is used to answer the `hasEnrolledInstrument` method
+on {{PaymentRequest}}, which was removed from the [[payment-request]]
+specification but is still shipping in multiple browser engines.
+
+## Invoking a [=native payment app=] ## {#sctn-invoking}
+
+A [=native payment app provider=] MUST provide a method the user agent can call
+to <dfn>invoke the native payment app</dfn> for a given [=native payment app=],
+including converting the input data (see [[#sctn-show-method]]) to a form that
+the [=native payment app=] understands.
+
+When run, this method MUST pass control of the current experience over to the
+invoked [=native payment app=], until the native payment app [=indicates
+success=], [=indicates user cancellation=], or [=indicates internal error=].
+Depending on the capabilities of the [=native payment app provider=], the
+invoked app MAY be displayed partially over the user agent window (to improve
+user context and understanding of the flow).
+
+## Changing the payment method ## {#sctn-change-payment-method}
+
+A [=native payment app provider=] MUST provide a method by which an invoked
+[=native payment app=], |app|, can <dfn>inform the user agent that the user has
+changed their payment method</dfn>. When this method is called, the [=native
+payment app provider=] MUST perform the following steps:
+
+1. Let |methodName| be the [=payment method identifier=] provided by the native
+     payment app.
+
+1. Let |methodDetails| be the method details provided by the native app,
+     converted into an [=object=], or `null` if no details are provided.
+
+1. Run the [[#sctn-payment-method-changed-algorithm|payment method changed
+     algorithm]], passing in |app|, |methodName|, and |methodDetails|.
+
+## Changing the shipping option ## {#sctn-change-shipping-option}
+
+A [=native payment app provider=] MUST provide a method by which an invoked
+[=native payment app=], |app|, can <dfn>inform the user agent that the user has
+changed their shipping option</dfn>. When this method is called, the [=native
+payment app provider=] MUST run the following steps:
+
+1. Let |shippingOption| be the result of converting the native-app specific
+     data representing the {{PaymentShippingOption/id}} into a {{DOMString}}.
+
+     NOTE: As the website code will ultimately match |shippingOption| to the
+           {{PaymentShippingOption/id}} for one of the options they originally
+           provided, care must be taken to preserve identity when converting
+           this value to and from native-app specific data.
+
+1. Run the [[#sctn-shipping-option-changed-algorithm|shipping option changed
+     algorithm]], passing in |app| and |shippingOption|.
+
+## Changing the shipping address ## {#sctn-change-shipping-address}
+
+A [=native payment app provider=] MUST provide a method by which an invoked
+[=native payment app=], |app|, can <dfn>inform the user agent that the user has
+changed their shipping address</dfn>. When this method is called, the [=native
+payment app provider=] MUST run the following steps:
+
+1. Let |shippingAddress| be the result of running the [=create a ContactAddress
+     from user-provided input=] algorithm, using the data provided by the
+     native-app as the user-provided input.
+
+1. Run the [[#sctn-shipping-address-changed-algorithm|shipping address changed
+     algorithm]], passing in |app| and |shippingAddress|.
+
+## Updating payment details in an invoked native payment app ## {#sctn-updating-payment-details}
+
+A [=native payment app provider=] MUST provide a method the user agent can call
+to <dfn>update payment details</dfn> in an invoked [=native payment app=],
+given a {{PaymentRequestDetailsUpdate}} dictionary, |update|. When called, the
+provider MUST transmit |update| to the invoked app, converting the dictionary
+fields into a native format.
+
+## Notifying payment details not updated in an invoked native payment app ## {#sctn-notifying-payment-details-not-updated}
+
+A [=native payment app provider=] MUST provide a method the user agent can call
+to <dfn>notify payment details not updated</dfn> in an invoked [=native payment
+app=]. When called, the provider MUST inform the invoked app that the website
+made no changes to the transaction details in response to the change event.
+
+## Indicating success of an invoked [=native payment app=] ## {#sctn-indicating-success}
+
+A [=native payment app provider=] MUST provide a way for an invoked [=native
+payment app=] to <dfn>indicate success</dfn> back to the user agent. When this
+occurs, the user agent MUST run the [=user accepts the payment request
+algorithm=] from [[payment-request]].
+
+A [=native payment app provider=] MUST provide a way for the user agent to
+<dfn>retrieve the converted result details</dfn> for an invoked [=native
+payment app=] that has [=indicated success=]. This method returns a
+{{NativePaymentHandlerResponse}} dictionary containing the transaction result
+(converting native-app specific response data into the appropriate dictionary
+fields), or failure if the response data is missing or invalid.
+
+## Indicating user cancel from an invoked [=native payment app=] ## {#sctn-indicating-user-cancel}
+
+A [=native payment app provider=] MUST provide a way for an invoked [=native
+payment app=] to <dfn>indicate user cancellation</dfn> back to the user agent.
+When this occurs, the user agent MUST run the [=user aborts the payment request
+algorithm=] from [[payment-request]].
+
+## Indicating internal error from an invoked [=native payment app=] ## {#sctn-indicating-internal-error}
+
+A [=native payment app provider=] MUST provide a way for an invoked [=native
+payment app=] to <dfn>indicate internal error</dfn> back to the user agent.
+When this occurs, the user agent MUST run the [=payment handler indicates an
+internal error algorithm=] from [[payment-request]].
+
+<div class="non-normative">
+
+# Security and privacy considerations # {#sctn-security-and-privacy}
+
+*This section is non-normative.*
+
+This specification connects web origins with native applications running on the
+underlying operating system. Such a connection introduces distinct security and
+privacy considerations that user agents and platform providers must address.
+
+## Tracking risks from readiness checks ## {#sctn-tracking-risks}
+
+Probing whether a native payment app is installed or ready to pay (via
+{{PaymentRequest/canMakePayment()}} or `hasEnrolledInstrument()` method)
+presents significant tracking and privacy risks:
+
+- **Fingerprinting**: Malicious websites could query multiple payment method
+    identifiers in sequence to construct a unique fingerprint of the user based
+    on the specific set of installed native applications.
+
+- **Sensitive attribute revelation**: The presence or absence of specific
+    payment apps can reveal sensitive information about the user, such as their
+    geographic location, banking relationships, membership in particular
+    organizations, or socioeconomic status.
+
+- **Silent website-to-app tracking**: When the user agent invokes a background
+    readiness check such as in [[#sctn-hasenrolled-instrument]], transmitting
+    the merchant origin or transaction details to installed native applications
+    allows those apps to silently log the websites visited by the user without
+    explicit user interaction or consent.
+
+To mitigate these risks:
+
+- **Rate-limiting and quotas**: User agents are encouraged to enforce rate
+    limiting or per-origin query quotas on readiness checks to prevent websites
+    from probing large numbers of payment methods.
+
+    ISSUE: This is really an issue for `hasEnrolledInstrument()` in general,
+    but as it has been removed from [[payment-request]] there is not currently
+    a place to document it.
+
+- **Data minimization**: User agents should minimize or omit identifying
+    transaction context (such as the top-level merchant origin or method-specific
+    data) in background readiness checks unless the user has previously
+    consented or engaged with the payment app on that origin.
+
+- **Private browsing restrictions**: As specified in
+    [[#sctn-hasenrolled-instrument]], user agents do not send background
+    readiness queries to native payment apps when operating in private browsing
+    modes.
+
+## Tracking risks from invoked native apps not showing UX ## {#sctn-invokedapps-ux}
+
+Because [=native payment apps=] execute externally to the user agent, the user
+agent cannot control whether an invoked application renders user interface.
+This introduces a potential covert communication channel:
+
+1. A website calls {{PaymentRequest/show()}} for a native payment app.
+
+2. The user agent invokes the native application, transmitting data such as
+     the merchant origin and method parameters.
+
+3. A colluding native app executes without displaying any UI to the user,
+     immediately [=indicating success=] with an arbitrary response payload.
+
+4. The user agent resolves the payment promise and delivers the payload back to
+     the website.
+
+This attack allows arbitrary, two-way data exchange between a web origin and a
+native application without user awareness.
+
+To mitigate this risk:
+
+- **User activation**: Calls to {{PaymentRequest/show()}} require transient user
+    activation (a user gesture) as defined in [[payment-request]], preventing
+    unsolicited background invocations.
+
+- **Foreground presentation and user confirmation**: User agents should display
+    a browser-mediated confirmation sheet for user awareness and consent before
+    invoking a given native app from a given origin for the first time.
+
+## Payment method verification and spoofing prevention ## {#sctn-spoofing}
+
+Allowing a [=URL-based payment method identifier=] to claim an unrelated native
+app, or allowing an untrusted native app to claim a payment method it does not
+own, can lead to severe spoofing attacks where malicious actors intercept
+transactions, misrepresent payment credentials, or defraud users.
+
+The specification mitigates spoofing attacks through several normative requirements:
+
+- **Cryptographic application verification**: As specified in
+    [[#sctn-verifying-app-claims]], the user agent verifies native apps against
+    the package identifiers and signing certificate fingerprints declared in the
+    corresponding web application manifests ([[appmanifest]]).
+
+- **Manifest authorization**: Native apps claiming support for a payment method
+    identifier are validated against the [=payment method manifest=] for that
+    identifier.
+
+- **Response method name validation**: As specified in
+    [[#sctn-steps-to-respond-to-a-payment-request]] and
+    [[#sctn-payment-method-changed-algorithm]], the user agent verifies that the
+    `methodName` returned in a {{NativePaymentHandlerResponse}} or dynamic
+    payment method change event matches an identifier that the app is verified
+    to handle and that was requested by the merchant.
+
+## Private browsing mode considerations ## {#sctn-private-browsing}
+
+Native applications execute within the operating system environment and maintain
+persistent storage (e.g., local databases, account credentials, device
+identifiers) that exists outside the browser's private browsing sandbox.
+
+If a user launches a native payment app from a private browsing session, the
+native app can potentially correlate the private browsing transaction with the
+user's persistent account or device identity.
+
+To mitigate this privacy leak:
+
+- As specified in [[#sctn-hasenrolled-instrument]], background readiness queries
+    are disabled in private browsing modes to prevent background tracking.
+
+- User agents are encouraged to warn the user or display an explicit
+    confirmation dialog indicating that they are leaving the private browsing
+    context before transferring execution to an external native payment
+    application.
+
+## Operating system security and inter-process communication ## {#sctn-ipc-security}
+
+Communication between the user agent and native payment applications occurs over
+operating system inter-process communication (IPC) channels (such as Android
+Intents and Binder services).
+
+Platform providers implementing the [=native payment app provider model=] are
+expected to ensure that:
+
+- **Caller authorization**: Dynamic update services verify the identity, package
+    name, and signing certificates of the calling process before acting on
+    method or address change events.
+
+- **Component isolation**: IPC endpoints are properly exported and protected
+    against unauthorized invocation or spoofed intents from other third-party
+    applications on the device.
+
+# Example implementations of the [=native payment app provider model=] # {#sctn-examples}
+
+The following are known implementations of the [=native payment app provider
+model=]. The list may be incomplete and is not any form of registry or official
+list.
+
+- [[android-payment-app-provider]]
+
+</div>

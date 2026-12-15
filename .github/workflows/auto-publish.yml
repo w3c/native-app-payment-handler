@@ -1,5 +1,5 @@
-# Workflow based on the w3c/spec-prod action example to deploy to W3C using Echidna:
-# https://github.com/w3c/spec-prod/blob/main/docs/examples.md#deploy-to-w3c-using-echidna
+# Workflow based on w3c/spec-prod to build, validate, and deploy to GitHub Pages:
+# https://github.com/w3c/spec-prod
 
 name: CI
 
@@ -19,7 +19,7 @@ jobs:
       matrix:
         include:
           - source: spec.bs
-            destination: spec.html
+            destination: index.html
           - source: android-apps.bs
             destination: android-apps.html
     steps:

@@ -1,0 +1,12 @@
+[
+  {
+    "src_file": "spec.bs",
+    "type": "bikeshed",
+    "name": "Native-app Payment Handler"
+  },
+  {
+    "src_file": "android-apps.bs",
+    "type": "bikeshed",
+    "name": "Android Payment App Provider"
+  }
+]

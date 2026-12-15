@@ -1,8 +1,12 @@
 <pre class="metadata">
 Title: Native-app Payment Handler
 Shortname: native-app-payment-handler
-Repository: stephenmcgruer/native-app-payment-handler
-Status: DREAM
+Repository: w3c/native-app-payment-handler
+Group: web-payments
+Status: w3c/UD
+Status Text: This is not yet a formal deliverable of the Web Payments Working Group. The Working Group expects to conduct a call for consensus to take up this work in Q1 2027.
+Level: none
+URL: https://w3c.github.io/native-app-payment-handler/
 Editor: Stephen McGruer, w3cid 96463, Google https://www.google.com/, smcgruer@chromium.org
 Abstract: This specification defines capabilities that enable native applications to handle requests for payment originating from the web.
 Markup Shorthands: markdown yes
@@ -52,7 +56,7 @@ spec:url; type:dfn; for:/; text:url
 {
     "android-payment-app-provider": {
         "title": "Android Payment App Provider",
-        "href": "https://stephenmcgruer.github.io/native-app-payment-handler/android-apps.html"
+        "href": "https://w3c.github.io/native-app-payment-handler/android-apps.html"
     }
 }
 </pre>
@@ -321,7 +325,7 @@ the payment method identifier</dfn> |identifier|:
          manifest URL |webAppManifestURL|. If processing fails, continue to the
          next iteration of this loop.
 
-    ISSUE(8): The payment method manifest spec should cache and attach the
+    ISSUE(9): The payment method manifest spec should cache and attach the
               relevant web-app manifests to the payment method manifest, so
               we don't have to do this.
 

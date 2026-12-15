@@ -1,8 +1,12 @@
 <pre class="metadata">
 Title: Android Payment App Provider
 Shortname: android-payment-app-provider
-Repository: stephenmcgruer/native-app-payment-handler
-Status: DREAM
+Repository: w3c/native-app-payment-handler
+Group: web-payments
+Status: w3c/UD
+Status Text: This is not yet a formal deliverable of the Web Payments Working Group. The Working Group expects to conduct a call for consensus to take up this work in Q1 2027.
+Level: none
+URL: https://w3c.github.io/native-app-payment-handler/android-apps.html
 Editor: Stephen McGruer, w3cid 96463, Google https://www.google.com/, smcgruer@chromium.org
 Abstract: This technical report describes how Android apps can be exposed by a user agent as payment apps for the web, via the Native App Payment Handler specification.
 Markup Shorthands: markdown yes
@@ -18,7 +22,7 @@ spec: manifest-incubations; urlPrefix: https://wicg.github.io/manifest-incubatio
         text:platform; url:dfn-platform
         text:related applications; url:related_applications-member
 
-spec: native-app-payment-handler; urlPrefix: https://stephenmcgruer.github.io/native-app-payment-handler/spec.html
+spec: native-app-payment-handler; urlPrefix: https://w3c.github.io/native-app-payment-handler/
     type: dfn
         text:native payment app provider model; url: native-payment-app-provider-model
         text:native payment app provider; url: native-payment-app-provider
@@ -60,6 +64,7 @@ spec: html; urlPrefix: https://html.spec.whatwg.org/multipage/browsers.html#
 </pre>
 
 <pre class="link-defaults">
+spec:html; type:attribute; text:title
 spec:infra; type:dfn; for:/; text:set
 spec:infra; type:dfn; for:/; text:list
 spec:url; type:dfn; for:/; text:url
@@ -69,7 +74,7 @@ spec:url; type:dfn; for:/; text:url
 {
     "native-app-payment-handler": {
         "title": "Native-app Payment Handler",
-        "href": "https://stephenmcgruer.github.io/native-app-payment-handler/spec.html"
+        "href": "https://w3c.github.io/native-app-payment-handler/"
     }
 }
 </pre>

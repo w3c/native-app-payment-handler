@@ -1,5 +1,4 @@
 
 # Specification 'native-app-payment-handler'
 
-This is the repository for native-app-payment-handler. You're welcome to contribute! Let's make the Web rock our socks
-off!
+Status: This is not yet a formal deliverable of the Web Payments Working Group. The Working Group expects to conduct a call for consensus to take up this work in Q1 2027.
